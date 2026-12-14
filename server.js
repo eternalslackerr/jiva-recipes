@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { createEditorAccess } from './editor-access.js';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const defaultDatabase = fileURLToPath(new URL('./data/recipes.sqlite', import.meta.url));
 const assets = new Map([
@@ -123,21 +124,22 @@ function toRecipe(row) {
   return { ...row, ingredients: JSON.parse(row.ingredients) };
 }
 
-function recipeRoutes(db) {
-  const list = db.prepare('SELECT * FROM recipes ORDER BY id');
-  const add = db.prepare('INSERT INTO recipes (name, ingredients) VALUES (?, ?) RETURNING *');
-  const update = db.prepare(`
+function recipeRoutes(query) {
+  const list = 'SELECT * FROM recipes ORDER BY id';
+  const add = 'INSERT INTO recipes (name, ingredients) VALUES (?, ?) RETURNING *';
+  const update = `
     UPDATE recipes SET name = ?, ingredients = ?, version = version + 1
     WHERE id = ? AND version = ? RETURNING *
-  `);
-  const remove = db.prepare('DELETE FROM recipes WHERE id = ? AND version = ? RETURNING id');
+  `;
+  const remove = 'DELETE FROM recipes WHERE id = ? AND version = ? RETURNING id';
 
   return async (req, res, pathname) => {
     if (pathname === '/api/recipes') {
-      if (req.method === 'GET') return sendJson(res, 200, list.all().map(toRecipe));
+      if (req.method === 'GET') return sendJson(res, 200, (await query(list)).map(toRecipe));
       if (req.method === 'POST') {
         const { name, ingredients } = validateRecipe(await readJson(req));
-        return sendJson(res, 201, toRecipe(add.get(name, JSON.stringify(ingredients))));
+        const [created] = await query(add, name, JSON.stringify(ingredients));
+        return sendJson(res, 201, toRecipe(created));
       }
       res.setHeader('Allow', 'GET, POST');
       throw new RequestError(405, 'Метод не поддерживается.');
@@ -153,9 +155,9 @@ function recipeRoutes(db) {
     const version = readVersion(body);
     if (req.method === 'PUT') {
       const { name, ingredients } = validateRecipe(body);
-      const recipe = update.get(name, JSON.stringify(ingredients), id, version);
+      const [recipe] = await query(update, name, JSON.stringify(ingredients), id, version);
       if (recipe) return sendJson(res, 200, toRecipe(recipe));
-    } else if (remove.get(id, version)) {
+    } else if ((await query(remove, id, version)).length) {
       res.writeHead(204).end();
       return;
     }
@@ -165,12 +167,16 @@ function recipeRoutes(db) {
 
 export function createApp({
   database = process.env.JIVA_DATABASE ?? defaultDatabase,
+  databaseClient,
   editorPassword = process.env.JIVA_EDITOR_PASSWORD,
+  viewerPassword = process.env.JIVA_VIEWER_PASSWORD,
   secureCookies = process.env.JIVA_SECURE_COOKIES === '1',
 } = {}) {
-  const db = openDatabase(database);
-  const handleRecipes = recipeRoutes(db);
+  const db = databaseClient ? null : openDatabase(database);
+  const handleRecipes = recipeRoutes(databaseClient?.query ?? ((sql, ...args) => db.prepare(sql).all(...args)));
   const access = createEditorAccess(editorPassword, secureCookies);
+  const digest = value => createHash('sha256').update(value).digest();
+  const viewerCredentials = viewerPassword ? digest('jiva:' + viewerPassword) : null;
   const server = createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -178,6 +184,15 @@ export function createApp({
     res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     try {
       const { pathname } = new URL(req.url, 'http://localhost');
+      if (pathname === '/health' && req.method === 'GET') return sendJson(res, 200, { ok: true });
+      if (viewerCredentials) {
+        const header = req.headers.authorization?.match(/^Basic ([A-Za-z0-9+/=]+)$/i)?.[1] ?? '';
+        const credentials = Buffer.from(header, 'base64');
+        if (!timingSafeEqual(viewerCredentials, digest(credentials))) {
+          res.setHeader('WWW-Authenticate', 'Basic realm="JIVA", charset="UTF-8"');
+          throw new RequestError(401, 'Для входа нужен общий пароль JIVA.');
+        }
+      }
       if (pathname === '/api/editor') {
         if (req.method === 'POST') {
           const { password } = await readJson(req);
@@ -214,14 +229,24 @@ export function createApp({
       sendJson(res, 500, { error: 'Ошибка сервера. Попробуйте ещё раз.' });
     }
   });
-  server.once('close', () => db.close());
+  server.once('close', () => {
+    if (db) db.close();
+    else void databaseClient.close().catch(() => console.error('Unable to close PostgreSQL pool'));
+  });
   return server;
 }
 
 if (import.meta.main) {
+  const connectionString = process.env.DATABASE_URL;
+  if (process.env.RENDER === 'true' && (!connectionString || !process.env.JIVA_EDITOR_PASSWORD || !process.env.JIVA_VIEWER_PASSWORD)) {
+    throw new Error('Configure DATABASE_URL, JIVA_EDITOR_PASSWORD and JIVA_VIEWER_PASSWORD before deploying');
+  }
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? '127.0.0.1';
-  const server = createApp();
+  const databaseClient = connectionString
+    ? await (await import('./postgres.js')).connectPostgres(connectionString, sample)
+    : undefined;
+  const server = createApp({ databaseClient });
   server.listen(port, host, () => {
     console.log(`Jiva Lab · http://${host}:${server.address().port}`);
   });

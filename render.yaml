@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: jiva-recipes
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: JIVA_SECURE_COOKIES
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: JIVA_VIEWER_PASSWORD
+        sync: false
+      - key: JIVA_EDITOR_PASSWORD
+        sync: false
