@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#191919">
+  <title>Калькулятор рецептур · JIVA</title>
+  <link rel="icon" type="image/png" href="/jiva-logo.png">
+  <link rel="stylesheet" href="/site.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="wordmark" href="#calculator" aria-label="JIVA — калькулятор">
+        <img src="/jiva-logo.png" alt="" width="128" height="131"><span>JIVA</span>
+      </a>
+      <nav class="tabs" aria-label="Разделы">
+        <a id="nav-calculator" href="#calculator" aria-current="page">Калькулятор</a>
+        <a id="nav-recipes" href="#recipes">Рецептуры</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="banner" id="load-error" role="alert" hidden>
+      <span>Не удалось загрузить рецептуры.</span>
+      <button id="retry-load" class="button secondary" type="button">Повторить</button>
+    </div>
+
+    <section id="calculator" aria-labelledby="calc-title">
+      <div class="page-heading">
+        <h1 id="calc-title">Калькулятор рецептур</h1>
+        <p>Рассчитайте количество добавок для вашей партии пасты.</p>
+      </div>
+      <div class="dashboard">
+        <div class="main-column">
+          <section class="card inputs-card" aria-labelledby="batch-title">
+            <h2 id="batch-title">Параметры партии</h2>
+            <div class="form-grid">
+              <label>Рецептура
+                <span class="select-wrap"><select id="recipe-select" disabled><option>Загрузка…</option></select></span>
+              </label>
+              <label>Масса основы
+                <span class="unit-field"><input id="mass" type="text" inputmode="decimal" value="1" autocomplete="off" aria-describedby="mass-help"><span>кг</span></span>
+              </label>
+            </div>
+            <p id="mass-help" class="field-help">Вес пасты до внесения добавок.</p>
+            <p id="empty-calculator" class="field-help" hidden>Справочник пока пуст. <a id="create-from-calc" href="#recipes">Создать рецептуру</a></p>
+          </section>
+
+          <section class="card additives-card" id="results" aria-labelledby="additives-title" hidden>
+            <h2 id="additives-title">Добавки на партию</h2>
+            <table>
+              <thead><tr><th scope="col">Добавка</th><th scope="col">На 1 кг, г</th><th scope="col">На партию, г</th></tr></thead>
+              <tbody id="result-rows"></tbody>
+            </table>
+          </section>
+        </div>
+
+        <aside class="summary" aria-label="Итог партии">
+          <div class="summary-photo" aria-hidden="true"></div>
+          <div class="summary-content" aria-live="polite">
+            <h2>Итоговая масса</h2>
+            <div class="total-line" id="total-line" hidden><span id="total"></span><span class="total-unit">кг</span></div>
+            <p id="total-placeholder">Введите массу основы</p>
+            <p id="total-detail" hidden>Основа и добавки</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="recipes" aria-labelledby="recipes-title" hidden>
+      <div class="page-heading with-action">
+        <div><h1 id="recipes-title">Рецептуры</h1><p>Общий справочник добавок и норм на 1 кг основы.</p></div>
+        <div class="editor-buttons">
+          <button id="add-recipe" class="button primary" type="button" hidden>+ Новая рецептура</button>
+          <button id="editor-logout" class="button secondary" type="button" hidden>Выйти из редактирования</button>
+        </div>
+      </div>
+      <p class="notice" id="recipe-notice" role="status" hidden></p>
+      <form class="card editor-login" id="editor-login" hidden>
+        <label>Пароль редактора<input id="editor-password" type="password" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Войти</button>
+      </form>
+      <p class="notice" id="access-notice" role="status" hidden></p>
+      <div class="recipe-layout">
+        <section class="card recipe-list" aria-labelledby="list-title">
+          <h2 id="list-title">Список рецептур</h2>
+          <ul id="recipe-items"></ul>
+          <p id="list-empty" class="field-help" hidden>Рецептур пока нет.</p>
+        </section>
+
+        <section class="card editor" id="editor" aria-labelledby="editor-title" hidden>
+          <h2 id="editor-title">Новая рецептура</h2>
+          <form id="recipe-form">
+            <fieldset id="editor-fields">
+              <label>Название рецептуры<input id="recipe-name" maxlength="120" type="text" required></label>
+              <div class="ingredient-heading"><span>Добавка</span><span>Норма, г на 1 кг</span></div>
+              <div id="ingredients"></div>
+              <button id="add-ingredient" class="button secondary" type="button">+ Добавить строку</button>
+              <p id="editor-error" class="field-help error" role="alert" hidden></p>
+              <button id="resolve-conflict" class="button secondary" type="button" hidden>Сверить с актуальной версией</button>
+              <div id="conflict-preview" class="notice" hidden>
+                <p id="conflict-detail"></p>
+                <button id="keep-draft" class="button secondary" type="button">Оставить мой черновик</button>
+              </div>
+              <div class="editor-actions">
+                <button class="button primary" id="save-recipe" type="submit">Сохранить</button>
+                <button class="button secondary" id="cancel-edit" type="button">Отмена</button>
+                <button class="button danger" id="delete-recipe" type="button" hidden>Удалить</button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><span>© <time id="copyright-year"></time> JIVA</span></footer>
+</body>
+</html>
