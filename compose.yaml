@@ -1,0 +1,30 @@
+services:
+  app:
+    build: .
+    environment:
+      HOST: 0.0.0.0
+      JIVA_DATABASE: /app/data/recipes.sqlite
+      JIVA_EDITOR_PASSWORD: ${JIVA_EDITOR_PASSWORD:?Set JIVA_EDITOR_PASSWORD in .env}
+      JIVA_SECURE_COOKIES: "1"
+    volumes:
+      - recipes:/app/data
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - app
+    environment:
+      JIVA_DOMAIN: ${JIVA_DOMAIN:?Set JIVA_DOMAIN in .env}
+      JIVA_PASSWORD_HASH: ${JIVA_PASSWORD_HASH:?Set JIVA_PASSWORD_HASH in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+volumes:
+  recipes:
+  caddy-data:
+  caddy-config:
